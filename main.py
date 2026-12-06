@@ -6,6 +6,7 @@ from datetime import datetime
 import csv
 import random
 import time
+import sys
 
 from network import build_network
 from simulation import (
@@ -376,6 +377,11 @@ class App:
     def __init__(self, root):
 
         self.root = root
+        self.security_enabled = "--sentinel" in sys.argv
+        self.security_monitor = None
+        self.security_graph = None
+        if self.security_enabled:
+            root.protocol("WM_DELETE_WINDOW", self.close_security)
 
         root.title('WSN | Industrial Security Lab')
 
@@ -449,6 +455,11 @@ class App:
         self.generate()
         self.frame()
 
+
+    def close_security(self):
+        if self.security_monitor is not None:
+            self.security_monitor.finish()
+        self.root.destroy()
 
     # INTERFACE HELPERS
 
@@ -783,6 +794,10 @@ class App:
             self.show_details,
             'right'
         )
+
+        if self.security_enabled:
+            self.security_label = self.label(view, "SIEM operational stream: waiting for Start", 10, GREEN, BG)
+            self.security_label.pack(anchor="w", pady=3)
 
         # LEGENDS
 
@@ -1615,6 +1630,24 @@ class App:
 
             centers=self.centers
         )
+
+        if self.security_enabled and not preview:
+            from wsn_security import Monitor
+            try:
+                if self.security_graph is not self.graph or self.security_monitor is None:
+                    if self.security_monitor is not None:
+                        self.security_monitor.finish()
+                    self.security_monitor = Monitor(self.graph, self.total_packets)
+                    self.security_graph = self.graph
+                actual_graph = self.scenarios['Jamming'][0]
+                live = self.security_monitor.observe(actual_graph)
+                self.security_label.config(text=(
+                    f"SIEM operational stream | PDR {live['pdr']:.1f}% | "
+                    f"{live['bad_link_count']} abnormal links | "
+                    f"Rerouted {live['rerouted']} | {live['state']}"
+                ))
+            except Exception as exc:
+                self.security_label.config(text=f"SIEM monitoring error: {exc}")
 
         original = self.scenarios['Normal'][1]
 
