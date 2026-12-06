@@ -1,0 +1,17 @@
+# Sentinel OT wireless integration — 6 Dec 2026
+
+## Changes
+- `main.py`: original simulator starts as before; `--sentinel` adds an independent monitored operational stream and a status label. The three original comparison panels, controls and exports are unchanged.
+- `wsn_security.py`: 5 known-clean calibration batches; 40 simulated probes per undirected link per monitored batch; detection after 2 consecutive batches with observed link PDR drop >=20 percentage points or latency >2x baseline. Estimated link costs drive original weighted Dijkstra. The detector is not given the jammer settings or affected-node list. The measurement adapter samples the simulated graph. Operational delivery and paired unprotected delivery use the same random seed. Probes are counted separately from application packets and do not consume simulated capacity. S1 virtual temperature is updated only when at least one S1 application packet arrives (all S1 messages in that batch carry the same reading).
+- `sentinel.py`: launches monitored WSN window from GUI; reads its SQLite telemetry every 1.5 seconds; displays operational PDR and unprotected PDR, service state, virtual PLC temperature and freshness; deduplicates subsequent R3 incidents by account/asset; requires closing the WSN window first when quitting. Historical incidents are preserved.
+
+## Actual checks run in Linux container, with isolated test DB
+- Python compile: main.py, sentinel.py, wsn_security.py, siem_server.py: PASS.
+- 20 sensors, 1 gateway, 1000 packets, S13 radius 12 / loss 100% / delay 120: 3 normal batches NORMAL, first disrupted batch OBSERVING (73.9% PDR), next batch PARTIAL (94.1% operational vs 74.4% unprotected; 6 rerouted), later 93.3% / 94.0%; clear interference: RESOLVED then NORMAL. These are simulated outcomes, not physical measurements.
+- Sole gateway blocked, same radius/loss/delay: first batch OBSERVING, second DEGRADED with 0% operational PDR and 20 no-path sensors; stayed degraded. PASS.
+- Tk GUI via virtual display: App instantiated; original three scenario keys preserved, integrated operational label showed PARTIAL with 93.3% and 7 rerouted, monitored close executed. PASS.
+- Sentinel GUI via virtual display: normal test sets threshold to 85; two unauthorized writes leave it at 85 and produce one R3 incident; five failed login checks produce one R1 incident. PASS.
+- Windows GUI and actual user environment remain to be verified. The original standalone `jamming.py` is a legacy script importing missing `baseline` and obsolete `network.G`; the active simulator uses `simulation.py` instead. It was intentionally not changed.
+
+## Limitations
+This is an application-level industrial simulation, not a production SIEM or real RF WIDS. All components run locally; WSN and dashboard exchange telemetry via SQLite rather than separate network services. The original comparison Defense panel uses configured link state as an ideal benchmark; the SIEM operational stream uses sampled link state and is displayed separately. Original jamming implementation remains unchanged. R1, R3 and R5 implemented; full Project 37 VPN/Windows/Modbus multi-stage correlation and full protocol services are not implemented. Existing historical duplicate incidents remain in the database. No full evaluation of precision/recall, PDF regression or Windows deployment was performed. Sensor freshness indicates whether the latest observed batch delivered S1 data, not real hardware status. 
