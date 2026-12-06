@@ -12,6 +12,7 @@ from pathlib import Path
 from tkinter import ttk
 
 import siem_server as siem
+from wsn_visualizer import WSNVisualizer
 from wsn_worker import WSNBackgroundWorker
 
 
@@ -796,6 +797,7 @@ class SentinelDashboard:
         apply_windows_dark_titlebar(self.root)
 
         self.wsn_worker = wsn_worker if wsn_worker is not None else WSNBackgroundWorker()
+        self.visualizer = None
         self._refresh_job = None
         self._wsn_last_phase = "STANDBY"
         self._last_events_rows = []
@@ -1330,7 +1332,6 @@ class SentinelDashboard:
         net_btns.pack(fill="x")
         net_btns.grid_columnconfigure(0, weight=5)
         net_btns.grid_columnconfigure(1, weight=4)
-        net_btns.grid_columnconfigure(2, weight=2)
 
         self.start_wsn_button = ttk.Button(
             net_btns,
@@ -1338,7 +1339,7 @@ class SentinelDashboard:
             style="Network.TButton",
             command=self.start_wsn_monitoring,
         )
-        self.start_wsn_button.grid(row=0, column=0, sticky="ew", padx=(0, 4))
+        self.start_wsn_button.grid(row=0, column=0, sticky="ew", padx=(0, 4), pady=(0, 4))
 
         self.stop_wsn_button = ttk.Button(
             net_btns,
@@ -1354,14 +1355,22 @@ class SentinelDashboard:
             command=self.toggle_wsn_jamming,
             state="disabled",
         )
-        self.jamming_button.grid(row=0, column=1, sticky="ew", padx=(0, 4))
+        self.jamming_button.grid(row=0, column=1, sticky="ew", pady=(0, 4))
+
+        self.visualizer_button = ttk.Button(
+            net_btns,
+            text="Open Network Visualizer",
+            style="Primary.TButton",
+            command=self.open_network_visualizer,
+        )
+        self.visualizer_button.grid(row=1, column=0, sticky="ew", padx=(0, 4))
 
         ttk.Button(
             net_btns,
             text="Refresh",
             style="Secondary.TButton",
             command=self.manual_refresh,
-        ).grid(row=0, column=2, sticky="ew")
+        ).grid(row=1, column=1, sticky="ew")
 
     def _build_monitoring_tables(self):
         outer, body, _ = self._make_card(self.root, bg=COLORS["bg_secondary"])
@@ -1864,7 +1873,7 @@ class SentinelDashboard:
             if self.start_wsn_button.winfo_manager():
                 self.start_wsn_button.grid_remove()
             if not self.stop_wsn_button.winfo_manager():
-                self.stop_wsn_button.grid(row=0, column=0, sticky="ew", padx=(0, 4))
+                self.stop_wsn_button.grid(row=0, column=0, sticky="ew", padx=(0, 4), pady=(0, 4))
             if phase == "MONITORING":
                 self.jamming_button.configure(state="normal")
                 if wsn_snap["jamming_active"]:
@@ -1883,7 +1892,7 @@ class SentinelDashboard:
             if self.stop_wsn_button.winfo_manager():
                 self.stop_wsn_button.grid_remove()
             if not self.start_wsn_button.winfo_manager():
-                self.start_wsn_button.grid(row=0, column=0, sticky="ew", padx=(0, 4))
+                self.start_wsn_button.grid(row=0, column=0, sticky="ew", padx=(0, 4), pady=(0, 4))
             self.jamming_button.configure(
                 text="Inject Jamming", style="TestWarn.TButton", state="disabled"
             )
@@ -2213,6 +2222,21 @@ class SentinelDashboard:
             )
         self.refresh()
 
+    def open_network_visualizer(self):
+        if self.visualizer is not None and self.visualizer.is_open():
+            self.visualizer.focus()
+            self.set_status("WSN Network Visualizer is already open — focused window.", "info")
+            return
+        self.visualizer = WSNVisualizer(
+            self.root,
+            self.wsn_worker,
+            on_close=self._on_visualizer_closed,
+        )
+        self.set_status("Opened WSN Network Visualizer attached to active worker.", "info")
+
+    def _on_visualizer_closed(self):
+        self.visualizer = None
+
     def manual_refresh(self):
         self.refresh()
         self.set_status("Dashboard refreshed from SIEM database.", "info")
@@ -2228,6 +2252,8 @@ class SentinelDashboard:
             except Exception:
                 pass
             self._refresh_job = None
+        if self.visualizer is not None and self.visualizer.is_open():
+            self.visualizer.close()
         if self.wsn_worker.is_running():
             self.wsn_worker.stop(timeout=4.0)
         self.root.destroy()

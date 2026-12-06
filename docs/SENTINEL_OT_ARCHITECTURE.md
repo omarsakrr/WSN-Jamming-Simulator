@@ -10,12 +10,14 @@ This document describes the technical architecture, module responsibilities, dat
 flowchart TB
     subgraph Presentation["Presentation Layer (Main Thread — Tkinter/ttk)"]
         DASH["SentinelDashboard<br/>(sentinel.py)"]
+        VIS["WSNVisualizer Toplevel<br/>(wsn_visualizer.py · Read-Only)"]
         KPI["4 KPI Cards<br/>(SIEM / Events / Active Incidents / WSN)"]
         DECK["Control Deck<br/>(Auth & Session | Virtual PLC-01 | Operations)"]
         TABLES["Monitoring Workspace<br/>(Live Events & Security Incidents + Filters)"]
         DASH --- KPI
         DASH --- DECK
         DASH --- TABLES
+        DASH -->|"Open Network Visualizer (singleton)"| VIS
     end
 
     subgraph SecurityCore["Access Control & Industrial Logic (sentinel.py)"]
@@ -53,6 +55,7 @@ flowchart TB
 
     DASH -->|"Start / Stop / Jamming Toggle"| WORKER
     WORKER -->|"Thread-Safe status_snapshot()"| DASH
+    WORKER -->|"Read-Only visualizer_snapshot() (500ms)"| VIS
     WORKER --> SIM
     WORKER --> MON
     MON -->|"WSN Events & R5 Incidents"| VAL
@@ -68,7 +71,8 @@ flowchart TB
 |---|---|---|---|
 | `sentinel.py` | UI + OT Control Core | Dark SOC GUI (`SentinelDashboard`), incremental Treeview sync, PBKDF2 authentication, monotonic sessions, RBAC firewall, Virtual `PLC-01`, Rule `R3` correlation | Main process / Main GUI thread |
 | `siem_server.py` | SIEM Core & Storage | SQLite connection & schema (`events`, `incidents`), payload validation, deduplicated ingestion, Rule `R1` correlation, optional standalone HTTP JSON endpoint | Shared library (called by main & worker threads) |
-| `wsn_worker.py` | Background Orchestrator | Thread-safe headless WSN lifecycle (`STANDBY`, `STARTING`, `CALIBRATING`, `MONITORING`, `ERROR`), jamming injection/clearing, graceful shutdown (`monitor.finish()`) | In-process daemon thread (`SentinelWSNWorker`) |
+| `wsn_visualizer.py` | UI (Secondary Toplevel) | Read-only live WSN topology map (zoom/pan/node+link inspect), live baseline vs operational route overlays, lightweight worker-driven packet animation, 3-panel scenario comparison, live PDR/latency history charts, 8 KPI cards | Main process / Main GUI thread (`tk.Toplevel`) |
+| `wsn_worker.py` | Background Orchestrator | Thread-safe headless WSN lifecycle (`STANDBY`, `STARTING`, `CALIBRATING`, `MONITORING`, `ERROR`), jamming injection/clearing, `status_snapshot()` & `visualizer_snapshot()` single-source-of-truth snapshots, graceful shutdown (`monitor.finish()`) | In-process daemon thread (`SentinelWSNWorker`) |
 | `wsn_security.py` | WSN Security Analytics | 5-batch clean calibration, 40-probe link measurement adapter, anomaly detection (`drop >= 20pp` or `latency > 2x`), `PERSISTENCE = 2`, Rule `R5` lifecycle, estimated-graph builder, 2-batch recovery verification | Runs inside `SentinelWSNWorker` thread |
 | `network.py` | Topology Generator | Deterministic connected graph (`seed=42`, `distance <= 40`, `latency = 5 + 0.2*d`, `loss = 0.01`) | Called by `wsn_worker.py` |
 | `simulation.py` | Routing & Packet Engine | Multi-source weighted Dijkstra (`get_routes`), `Constant` / `Custom Case` / `Mobile` jamming geometry, probabilistic packet transmission (`transmit`) | Called by `wsn_worker.py` & `wsn_security.py` |
@@ -82,6 +86,8 @@ flowchart TB
 flowchart LR
     sentinel["sentinel.py"] --> siem["siem_server.py"]
     sentinel --> worker["wsn_worker.py"]
+    sentinel --> vis["wsn_visualizer.py"]
+    vis -.->|"read-only snapshot"| worker
     worker --> network["network.py"]
     worker --> simulation["simulation.py"]
     worker --> wsnsec["wsn_security.py"]

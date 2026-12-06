@@ -67,6 +67,7 @@ class Monitor:
         self.incident = None
         self.evidence = []
         self.previous_telemetry = None
+        self.last_observation = None
         self.routes = get_routes(clean_graph)
         # Known-clean reference calibration, before observing interference.
         samples = [probe(clean_graph, 3000+i) for i in range(CALIBRATION_BATCHES)]
@@ -168,6 +169,22 @@ class Monitor:
         eid = self.emit('WSN_TELEMETRY', 'warning' if bad else 'info',
                         f"PDR {result['pdr']:.1f}% | {len(bad)} abnormal links | {state}", meta)
         self.previous_telemetry = eid
+        self.last_observation = {
+            'run_id': self.run_id,
+            'batch': self.batch,
+            'state': state,
+            'defense_active': self.active,
+            'incident_id': self.incident,
+            'bad_streak': self.bad_streak,
+            'good_streak': self.good_streak,
+            'readings': {k: dict(v) for k, v in readings.items()},
+            'bad_links': list(bad),
+            'normal_routes': {s: (list(p) if p else None) for s, p in normal_routes.items()},
+            'operational_routes': {s: (list(p) if p else None) for s, p in operational_routes.items()},
+            'per_sensor': {s: dict(d) for s, d in result['per_sensor'].items()},
+            'unprotected_per_sensor': {s: dict(d) for s, d in reference['per_sensor'].items()},
+            'unprotected_latency': reference['latency'],
+        }
         if self.incident and detected_now:
             self.evidence.append(eid)
             self.save_incident(state)

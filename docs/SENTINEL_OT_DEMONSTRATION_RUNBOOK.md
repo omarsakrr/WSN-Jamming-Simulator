@@ -88,13 +88,13 @@ This runbook guides a presenter through a complete live demonstration of **Senti
 
 ---
 
-## Step 9 — Start Background WSN Monitoring
-- **What to click:** Under `NETWORK OPERATIONS`, click **`Start WSN Monitoring`**.
+## Step 9 — Open Network Visualizer & Start Background WSN Monitoring
+- **What to click:** Under `NETWORK OPERATIONS`, click **`Open Network Visualizer`** to open the integrated dark-mode WSN Network Visualizer (`tk.Toplevel` window), then click **`Start WSN Monitoring`** on the main Sentinel OT dashboard.
 - **What should happen:**
-  - No second GUI window opens.
-  - Button switches in place to **`Stop WSN Monitoring`** (preventing duplicate workers).
-  - Header and WSN KPI transition through `STARTING` → `CALIBRATING`.
-- **What to say:** *"WSN monitoring now runs headlessly in a background worker thread inside Sentinel OT, reusing our mesh topology, probing, and routing engine without opening a separate simulator window."*
+  - The visualizer opens in **`STANDBY`** showing the real 20-sensor / 1-gateway mesh topology with `—` in live KPI cards (no fabricated zero values) and creates zero duplicate SIEM events.
+  - Clicking **`Start WSN Monitoring`** transitions both windows through `STARTING` → `CALIBRATING` → `MONITORING` (`LIVE`). No legacy `main.py` window opens.
+  - Clicking **`Open Network Visualizer`** again focuses the existing visualizer window rather than opening a duplicate.
+- **What to say:** *"The live WSN Visualizer attaches read-only to the single running `WSNBackgroundWorker` via thread-safe snapshots—there is only one Monitor instance, one packet simulation, and zero duplicate SIEM events."*
 
 ---
 
@@ -128,9 +128,12 @@ This runbook guides a presenter through a complete live demonstration of **Senti
 
 ## Step 13 — Observe Adaptive Routing & Mitigation
 - **What to observe:**
-  - WSN KPI updates to **`PARTIAL · ~93.3%`** with subtitle `Unprot 73.7% · 10 bad · Rerouted 7`.
-  - Virtual PLC switches back from `● S1 STALE` to **`● S1 LIVE`** because `S1` was automatically rerouted around the jammed zone!
-- **What to say:** *"Compare operational PDR (~93%) against unprotected PDR (~74%): weighted Dijkstra (`latency + 200 × loss`, removing dead 100%-loss links) rerouted 7 sensors around the interference and restored live S1 temperature telemetry—while S13 itself remains physically inside the 100% jammer zone, which is why the system honestly reports PARTIAL rather than claiming 100% recovery."*
+  - On the main dashboard: WSN KPI updates to **`PARTIAL · ~93.5%`** (`Unprot 73.9% · 10 bad · Rerouted 7`) and Virtual PLC switches back from `● S1 STALE` to **`● S1 LIVE`**.
+  - In the **WSN Network Visualizer**:
+    - On **`Live Topology`**: affected links around `S13` turn dashed red, `S13` turns dark crimson (`NO PATH`), 7 rerouted sensors highlight green, and `S1`'s active path visibly shifts from dashed purple baseline (`S1 → S13 → Gateway`) to solid green defensive (`S1 → S16 → Gateway`) with live packets moving along the new route.
+    - Click **`S1`** (or any edge) to inspect live probe measurements, previous vs operational route, and per-sensor delivery (`Operational: 50/50 (100%)` vs `Unprotected: 0/50 (0%)`).
+    - Switch to **`Scenario Comparison`** to show Normal Baseline, Unprotected (`73.9%`), and Observation-Driven Defense (`93.5%`) side by side from the exact same worker batch, and check the bottom **PDR History** chart showing the operational and unprotected curves diverging.
+- **What to say:** *"Compare operational PDR (~93.5%) against unprotected PDR (~73.9%): weighted Dijkstra (`latency + 200 × loss`, removing dead 100%-loss links) rerouted 7 sensors around the interference and restored live S1 temperature telemetry—while S13 itself remains physically inside the 100% jammer zone, which is why the system honestly reports PARTIAL rather than claiming 100% recovery."*
 - *(Optional quick UI highlight)*: Use the **Search** box (e.g., type `WSN`) or **Severity** dropdown (`HIGH`) on `Live Events` and click **`Clear`** to demonstrate client-side SOC filtering without losing row selection during live 1.5s refreshes.
 
 ---
